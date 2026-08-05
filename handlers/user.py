@@ -1,7 +1,6 @@
 """
 handlers/user.py — Foydalanuvchi botning shaxsiy chatida (DM) ishlatadigan
-buyruqlar: /start, anonim xabar yuborish, anonim iqrornoma yuborish va yangi hazil sabab taklif qilish.
-Tungi rejim (Night-mode) va Anonim Iqrornoma (Confession Cards) qo'llab-quvvatlanadi.
+buyruqlar: /start, deep-link guruh tanlovi, anonim xabar va anonim iqrornoma yuborish.
 """
 import time
 
@@ -30,10 +29,11 @@ class AddReasonStates(StatesGroup):
     waiting_reason = State()
 
 
-def get_start_keyboard() -> InlineKeyboardMarkup:
+def get_start_keyboard(code: str | None = None) -> InlineKeyboardMarkup:
+    suffix = f":{code}" if code else ":default"
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✉️ Anonim xabar yuborish", callback_data="send_anon")],
-        [InlineKeyboardButton(text="🎭 Anonim iqrornoma yuborish", callback_data="send_confession")],
+        [InlineKeyboardButton(text="✉️ Anonim xabar yuborish", callback_data=f"send_anon{suffix}")],
+        [InlineKeyboardButton(text="🎭 Anonim iqrornoma yuborish", callback_data=f"send_confession{suffix}")],
         [InlineKeyboardButton(text="➕ Yangi hazil sabab qo'shish", callback_data="add_reason")]
     ])
 
@@ -45,8 +45,7 @@ async def _enter_writing_mode(message: Message, state: FSMContext,
     ban_remaining = await db.get_ban_remaining(user_id)
     if ban_remaining is not None:
         await message.answer(
-            f"🚫 Siz vaqtinchalik bloklangansiz. Yana {ban_remaining} daqiqadan "
-            f"so'ng urinib ko'ring."
+            f"🚫 Siz vaqtinchalik bloklangansiz. Yana {ban_remaining} daqiqadan so'ng urinib ko'ring."
         )
         return False
 
@@ -56,7 +55,7 @@ async def _enter_writing_mode(message: Message, state: FSMContext,
 
 
 @router.message(CommandStart(deep_link=True), F.chat.type == "private")
-async def start_deep_link_handler(message: Message, command: CommandObject, state: FSMContext):
+async def start_deep_link_handler(message: Message, command: CommandObject):
     payload = command.args or ""
     if not payload.startswith("g_"):
         await start_handler(message)
@@ -72,17 +71,12 @@ async def start_deep_link_handler(message: Message, command: CommandObject, stat
         )
         return
 
-    ok = await _enter_writing_mode(message, state, group["chat_id"], group["title"], AnonStates.waiting_message)
-    if not ok:
-        return
-
+    keyboard = get_start_keyboard(code)
     await message.answer(
         "👋 <b>LieDetector</b>ga xush kelibsiz!\n\n"
-        f"📍 Xabaringiz <b>{group['title']}</b> guruhiga anonim tarzda yuboriladi.\n\n"
-        "✍️ Anonim yubormoqchi bo'lgan <b>matn</b>, <b>rasm</b> yoki "
-        "<b>stiker</b>ingizni yuboring.\n\n"
-        "📌 Qoidalar: faqat <b>lotin/inglizcha</b> harflar, so'kinishsiz, "
-        "havola/username'siz yozing."
+        f"📍 Siz <b>{group['title']}</b> guruhini tanladingiz.\n\n"
+        "Qanday xabar yubormoqchisiz? Quyidagi tugmalardan birini bosing 👇",
+        reply_markup=keyboard,
     )
 
 
@@ -107,7 +101,7 @@ async def help_handler(message: Message):
         "• /start — botni ishga tushirish\n"
         "• /help — shu yordam xabari\n\n"
         "👥 <u>Guruhda:</u>\n"
-        "• /url — shu guruh uchun anonim xabar havolasi\n"
+        "• /url — shu guruh uchun anonim xabar / iqrornoma havolasi\n"
         "• /detektor — reply qilib hazil \"yolg'on tahlili\" olish\n"
         "• /ovoz — anonim xabarga reply qilib muallifni topish bo'yicha ovoz berish\n\n"
         "🌙 <i>Eslatma: Soat 23:00–07:00 oralig'ida kelgan xabarlar tungi tinchlik saqlanishi uchun ertalab soat 08:00 da yuboriladi.</i>"
@@ -115,38 +109,61 @@ async def help_handler(message: Message):
     await message.answer(text)
 
 
-@router.callback_query(F.data == "send_anon")
+@router.callback_query(F.data.startswith("send_anon"))
 async def send_anon_callback(callback: CallbackQuery, state: FSMContext):
+    parts = callback.data.split(":")
+    code = parts[1] if len(parts) > 1 else "default"
+
+    target_chat_id = config.GROUP_ID
+    target_title = "standart guruh"
+
+    if code != "default":
+        group = await db.get_group_by_code(code)
+        if group:
+            target_chat_id = group["chat_id"]
+            target_title = group["title"]
+
     ok = await _enter_writing_mode(
-        callback.message, state, config.GROUP_ID, "standart guruh", AnonStates.waiting_message
+        callback.message, state, target_chat_id, target_title, AnonStates.waiting_message
     )
     if not ok:
         await callback.answer()
         return
 
     await callback.message.answer(
-        "✍️ Endi anonim yubormoqchi bo'lgan <b>matn</b>, <b>rasm</b> yoki "
-        "<b>stiker</b>ingizni yuboring.\n\n"
-        "📌 Qoidalar: faqat <b>lotin/inglizcha</b> harflar, so'kinishsiz, "
-        "havola/username'siz yozing."
+        f"✉️ <b>{target_title}</b> guruhiga anonim xabar yuborish rejimi yoqildi!\n\n"
+        "✍️ Anonim yubormoqchi bo'lgan <b>matn</b>, <b>rasm</b> yoki <b>stiker</b>ingizni yuboring.\n\n"
+        "📌 Qoidalar: faqat <b>lotin/inglizcha</b> harflar, so'kinishsiz, havola/username'siz yozing."
     )
     await callback.answer()
 
 
-@router.callback_query(F.data == "send_confession")
+@router.callback_query(F.data.startswith("send_confession"))
 async def send_confession_callback(callback: CallbackQuery, state: FSMContext):
+    parts = callback.data.split(":")
+    code = parts[1] if len(parts) > 1 else "default"
+
+    target_chat_id = config.GROUP_ID
+    target_title = "standart guruh"
+
+    if code != "default":
+        group = await db.get_group_by_code(code)
+        if group:
+            target_chat_id = group["chat_id"]
+            target_title = group["title"]
+
     ok = await _enter_writing_mode(
-        callback.message, state, config.GROUP_ID, "standart guruh", AnonStates.waiting_confession
+        callback.message, state, target_chat_id, target_title, AnonStates.waiting_confession
     )
     if not ok:
         await callback.answer()
         return
 
     await callback.message.answer(
-        "🎭 <b>Anonim Iqrornoma Yozish</b>\n\n"
+        f"🎭 <b>{target_title}</b> guruhiga Anonim Iqrornoma yozish rejimi yoqildi!\n\n"
         "Sinfdoshlaringizga aytolmay yurgan sirli yoki qiziqarli iqrornomangizni yozib yuboring.\n"
         "<i>Misol: 'Sinfdagi bir kishini 2 yildan beri yaxshi ko'raman...'</i>\n\n"
-        "📌 Guruhda <b>ANONIM IQRORNOMA #N</b> shaklida va munosabat bildiruvchi tugmalar bilan e'lon qilinadi!"
+        f"📌 Xabaringiz <b>{target_title}</b> guruhiga <b>ANONIM IQRORNOMA #N</b> shaklida va munosabat bildiruvchi tugmalar bilan e'lon qilinadi!"
     )
     await callback.answer()
 
@@ -222,7 +239,6 @@ async def _register_violation(message: Message, state: FSMContext, reason: str) 
     F.text,
 )
 async def receive_anon_confession(message: Message, state: FSMContext, bot: Bot):
-    """Anonim Iqrornomani qabul qilish va guruhga e'lon qilish."""
     user_id = message.from_user.id
     data = await state.get_data()
     target_chat_id = data.get("target_chat_id", config.GROUP_ID)

@@ -30,7 +30,7 @@ async def on_bot_chat_member_updated(event: ChatMemberUpdated):
         deep_link = f"https://t.me/{config.BOT_USERNAME}?start=g_{code}"
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="✉️ Anonim xabar yozish", url=deep_link)]
+            [InlineKeyboardButton(text="✉️ Anonim xabar / Iqrornoma yozish", url=deep_link)]
         ])
 
         await event.bot.send_message(
@@ -38,7 +38,7 @@ async def on_bot_chat_member_updated(event: ChatMemberUpdated):
             f"🎉 <b>LieDetector boti {title} guruhida admin sifatida tasdiqlandi!</b>\n\n"
             "Endi guruh a'zolari mutlaqo anonim tarzda xabarlar va iqrornomalar yuborishlari hamda "
             "<code>/detektor</code> buyrug'idan foydalanishlari mumkin.\n\n"
-            "👇 Anonim xabar yozish uchun quyidagi tugmani bosing:",
+            "👇 Anonim xabar yoki iqrornoma yozish uchun quyidagi tugmani bosing:",
             reply_markup=keyboard,
         )
     elif new_status == "member" and old_status not in ("member", "administrator", "creator"):
@@ -70,7 +70,7 @@ async def _send_group_link(message: Message) -> None:
     deep_link = f"https://t.me/{config.BOT_USERNAME}?start=g_{code}"
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✉️ Anonim xabar yozish", url=deep_link)]
+        [InlineKeyboardButton(text="✉️ Anonim xabar / Iqrornoma yozish", url=deep_link)]
     ])
 
     if not bot_is_admin:
@@ -78,14 +78,13 @@ async def _send_group_link(message: Message) -> None:
             f"⚠️ <b>DIQQAT!</b> Bot <b>{title}</b> guruhida hali <b>admin emas</b>!\n\n"
             "Bot anonim xabarlarni guruhga yetkazib bera olishi uchun iltimos, "
             "botni guruh sozlamalaridan <b>admin</b> qilib tayinlang.\n\n"
-            "📌 Admin qilgach, quyidagi tugma orqali anonim xabar yuborishingiz mumkin:",
+            "📌 Admin qilgach, quyidagi tugma orqali yozishingiz mumkin:",
             reply_markup=keyboard,
         )
     else:
         await message.reply(
-            f"🕵️‍♂️ <b>{title}</b> guruhiga anonim xabar yubormoqchimisiz?\n"
-            "Quyidagi tugmani bosing — shaxsiy chatga o'tasiz va darhol yoza "
-            "boshlaysiz. Xabaringiz <b>aynan shu guruhga</b> yetkaziladi!",
+            f"🕵️‍♂️ <b>{title}</b> guruhiga anonim xabar yoki iqrornoma yubormoqchimisiz?\n"
+            "Quyidagi tugmani bosing — shaxsiy chatga o'tasiz va darhol tanlab yozishingiz mumkin!",
             reply_markup=keyboard,
         )
 
