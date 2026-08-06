@@ -1,7 +1,8 @@
 """
 handlers/group.py — Guruh ichida ishlaydigan "Soxta Yolg'on Detektori"
-(/detektor), /url, avtomatik adminlik, Anonim xabar muallifini topish
-bo'yicha 1 soatlik Ovoz Berish (Poll) va Anonim Iqrornomalarga (Confession Cards) reaksiyalar.
+(/detektor), /url, /settings (guruh sozlamalari), avtomatik adminlik,
+Anonim xabar muallifini topish bo'yicha 1 soatlik Ovoz Berish (Poll) va
+Anonim Iqrornomalarga (Confession Cards) reaksiyalar.
 """
 import asyncio
 
@@ -112,6 +113,78 @@ async def detektor_handler(message: Message):
 
     result = await generate_detektor_result()
     await scanning_msg.edit_text(result)
+
+
+# ------------------------------------------------------------------
+# ⚙️ Guruh Sozlamalari (/settings)
+# ------------------------------------------------------------------
+
+async def _is_user_group_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
+    if user_id in config.ADMIN_IDS:
+        return True
+    try:
+        member = await bot.get_chat_member(chat_id, user_id)
+        return member.status in ("administrator", "creator")
+    except Exception:
+        return False
+
+
+def _build_settings_keyboard(chat_id: int, is_on: bool) -> InlineKeyboardMarkup:
+    status_label = "🟢 Yoqilgan (ON)" if is_on else "🔴 O'chirilgan (OFF)"
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🕵️‍♂️ Detektiv tahlili: {status_label}", callback_data=f"toggle_analysis:{chat_id}")]
+    ])
+
+
+@router.message(Command("settings"), F.chat.type.in_({"group", "supergroup"}))
+async def settings_command(message: Message, bot: Bot):
+    chat_id = message.chat.id
+    user_id = message.from_user.id
+
+    if not await _is_user_group_admin(bot, chat_id, user_id):
+        await message.reply("⚠️ Sozlamalarni o'zgartirish uchun guruhda <b>admin</b> bo'lishingiz kerak!")
+        return
+
+    settings = await db.get_group_settings(chat_id)
+    is_on = settings["show_fake_analysis"]
+    status_str = "🟢 Yoqilgan" if is_on else "🔴 O'chirilgan"
+
+    text = (
+        f"⚙️ <b>{message.chat.title} GURUH SOZLAMALARI</b>\n\n"
+        f"🕵️‍♂️ Soxta Detektiv Tahlili: <b>{status_str}</b>\n\n"
+        "<i>Tugma orqali anonim xabarlar hamda iqrornomalar ostida detektiv tahlili ko'rinishini yoqishingiz yoki o'chirishingiz mumkin.</i>"
+    )
+
+    kb = _build_settings_keyboard(chat_id, is_on)
+    await message.reply(text, reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith("toggle_analysis:"))
+async def toggle_analysis_callback(callback: CallbackQuery, bot: Bot):
+    parts = callback.data.split(":")
+    chat_id = int(parts[1])
+    user_id = callback.from_user.id
+
+    if not await _is_user_group_admin(bot, chat_id, user_id):
+        await callback.answer("⚠️ Sozlamalarni faqat guruh adminlari o'zgartira oladi!", show_alert=True)
+        return
+
+    new_is_on = await db.toggle_fake_analysis_setting(chat_id)
+    status_str = "🟢 Yoqilgan" if new_is_on else "🔴 O'chirilgan"
+
+    text = (
+        f"⚙️ <b>{callback.message.chat.title} GURUH SOZLAMALARI</b>\n\n"
+        f"🕵️‍♂️ Soxta Detektiv Tahlili: <b>{status_str}</b>\n\n"
+        "<i>Tugma orqali anonim xabarlar hamda iqrornomalar ostida detektiv tahlili ko'rinishini yoqishingiz yoki o'chirishingiz mumkin.</i>"
+    )
+
+    kb = _build_settings_keyboard(chat_id, new_is_on)
+    try:
+        await callback.message.edit_text(text, reply_markup=kb)
+    except Exception:
+        pass
+
+    await callback.answer(f"✅ Soxta detektiv tahlili {status_str}!")
 
 
 # ------------------------------------------------------------------

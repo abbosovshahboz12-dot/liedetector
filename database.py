@@ -7,6 +7,7 @@ database.py — aiosqlite yordamida:
 5) Anonim xabar muallifini aniqlash bo'yicha guruhdagi ovoz berishlar (anonymous_polls / poll_votes)
 6) Tungi rejim uchun navbatga olingan xabarlar (queued_messages)
 7) Anonim Iqrornomalar (confessions / confession_votes)
+8) Guruh Sozlamalari (group_settings — detektiv tahlilini yoqish/o'chirish)
 """
 import secrets
 import aiosqlite
@@ -153,7 +154,52 @@ async def init_db():
             )
             """
         )
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS group_settings (
+                chat_id INTEGER PRIMARY KEY,
+                show_fake_analysis INTEGER DEFAULT 1
+            )
+            """
+        )
         await db.commit()
+
+
+# ------------------------------------------------------------------
+# Guruh Sozlamalari (group_settings)
+# ------------------------------------------------------------------
+
+async def get_group_settings(chat_id: int) -> dict:
+    """Guruh sozlamalarini qaytaradi (standart: show_fake_analysis=True)."""
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT show_fake_analysis FROM group_settings WHERE chat_id = ?", (chat_id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            return {"show_fake_analysis": bool(row[0])}
+        return {"show_fake_analysis": True}
+
+
+async def toggle_fake_analysis_setting(chat_id: int) -> bool:
+    """Guruh uchun Soxta Detektiv Tahlilini yoqadi yoki o'chiradi."""
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT show_fake_analysis FROM group_settings WHERE chat_id = ?", (chat_id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            new_val = 0 if row[0] == 1 else 1
+            await db.execute(
+                "UPDATE group_settings SET show_fake_analysis = ? WHERE chat_id = ?", (new_val, chat_id)
+            )
+        else:
+            new_val = 0
+            await db.execute(
+                "INSERT INTO group_settings (chat_id, show_fake_analysis) VALUES (?, ?)", (chat_id, new_val)
+            )
+        await db.commit()
+        return bool(new_val)
 
 
 # ------------------------------------------------------------------

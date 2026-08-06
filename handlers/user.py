@@ -1,6 +1,7 @@
 """
 handlers/user.py — Foydalanuvchi botning shaxsiy chatida (DM) ishlatadigan
 buyruqlar: /start, deep-link guruh tanlovi, anonim xabar va anonim iqrornoma yuborish.
+Guruh sozlamalaridagi (show_fake_analysis) holati inobatga olinadi.
 """
 import time
 
@@ -102,6 +103,7 @@ async def help_handler(message: Message):
         "• /help — shu yordam xabari\n\n"
         "👥 <u>Guruhda:</u>\n"
         "• /url — shu guruh uchun anonim xabar / iqrornoma havolasi\n"
+        "• /settings — guruh sozlamalari (detektiv tahlilini yoqish/o'chirish)\n"
         "• /detektor — reply qilib hazil \"yolg'on tahlili\" olish\n"
         "• /ovoz — anonim xabarga reply qilib muallifni topish bo'yicha ovoz berish\n\n"
         "🌙 <i>Eslatma: Soat 23:00–07:00 oralig'ida kelgan xabarlar tungi tinchlik saqlanishi uchun ertalab soat 08:00 da yuboriladi.</i>"
@@ -298,7 +300,8 @@ async def receive_anon_confession(message: Message, state: FSMContext, bot: Bot)
         await state.clear()
         return
 
-    analysis = await generate_detective_analysis()
+    settings = await db.get_group_settings(target_chat_id)
+    analysis = await generate_detective_analysis() if settings["show_fake_analysis"] else ""
     conf_num = await db.get_next_confession_number(target_chat_id)
 
     conf_text = (
@@ -424,7 +427,8 @@ async def receive_anon_message(message: Message, state: FSMContext, bot: Bot):
         await state.clear()
         return
 
-    analysis = await generate_detective_analysis()
+    settings = await db.get_group_settings(target_chat_id)
+    analysis = await generate_detective_analysis() if settings["show_fake_analysis"] else ""
     sent_message = None
 
     try:
@@ -446,7 +450,8 @@ async def receive_anon_message(message: Message, state: FSMContext, bot: Bot):
             sent_message = await bot.send_sticker(
                 target_chat_id, sticker=message.sticker.file_id
             )
-            await bot.send_message(target_chat_id, analysis.strip())
+            if analysis:
+                await bot.send_message(target_chat_id, analysis.strip())
 
     except Exception as e:
         await message.answer(f"❌ Xabarni yuborishda xatolik: {e}")

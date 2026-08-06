@@ -74,9 +74,10 @@ async def night_queue_processor(bot: Bot):
                     logging.info("☀️ Ertalabki navbatdagi %s ta anonim xabar yuborilmoqda...", len(pending_messages))
 
                     for item in pending_messages:
-                        analysis = await generate_detective_analysis()
-                        sent_message = None
                         target_chat_id = item["chat_id"]
+                        settings = await db.get_group_settings(target_chat_id)
+                        analysis = await generate_detective_analysis() if settings["show_fake_analysis"] else ""
+                        sent_message = None
 
                         try:
                             if item["content_type"] == "text":
@@ -110,7 +111,8 @@ async def night_queue_processor(bot: Bot):
                             elif item["content_type"] == "sticker":
                                 await bot.send_message(target_chat_id, "📩 <b>Yangi anonim stiker xabar! (Tungi navbatdan)</b>")
                                 sent_message = await bot.send_sticker(target_chat_id, sticker=item["file_id"])
-                                await bot.send_message(target_chat_id, analysis.strip())
+                                if analysis:
+                                    await bot.send_message(target_chat_id, analysis.strip())
 
                         except Exception as e:
                             logging.error("Navbatdagi xabarni yuborishda xatolik: %s", e)
