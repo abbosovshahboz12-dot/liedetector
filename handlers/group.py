@@ -1,7 +1,7 @@
 """
 handlers/group.py — Guruh ichida ishlaydigan "Soxta Yolg'on Detektori"
-(/detektor), /url, /settings (guruh sozlamalari), avtomatik adminlik,
-Anonim xabar muallifini topish bo'yicha 1 soatlik Ovoz Berish (Poll) va
+(/detector), /url, /settings (guruh sozlamalari), avtomatik adminlik,
+Anonim xabar muallifini topish bo'yicha 1 soatlik Ovoz Berish (/who_send) va
 Anonim Iqrornomalarga (Confession Cards) reaksiyalar.
 """
 import asyncio
@@ -38,7 +38,7 @@ async def on_bot_chat_member_updated(event: ChatMemberUpdated):
             chat_id,
             f"🎉 <b>LieDetector boti {title} guruhida admin sifatida tasdiqlandi!</b>\n\n"
             "Endi guruh a'zolari mutlaqo anonim tarzda xabarlar va iqrornomalar yuborishlari hamda "
-            "<code>/detektor</code> buyrug'idan foydalanishlari mumkin.\n\n"
+            "<code>/detector</code> buyrug'idan foydalanishlari mumkin.\n\n"
             "👇 Anonim xabar yoki iqrornoma yozish uchun quyidagi tugmani bosing:",
             reply_markup=keyboard,
         )
@@ -90,12 +90,12 @@ async def _send_group_link(message: Message) -> None:
         )
 
 
-@router.message(Command("detektor"), F.chat.type.in_({"group", "supergroup"}))
-async def detektor_handler(message: Message):
+@router.message(Command("detector", "detektor"), F.chat.type.in_({"group", "supergroup"}))
+async def detector_handler(message: Message):
     if not message.reply_to_message:
         await message.reply(
             "⚠️ Iltimos, tekshirmoqchi bo'lgan xabarga <b>reply</b> qilib "
-            "/detektor buyrug'ini yuboring!"
+            "/detector buyrug'ini yuboring!"
         )
         return
 
@@ -228,7 +228,7 @@ async def confession_reaction_callback(callback: CallbackQuery):
 
 
 # ------------------------------------------------------------------
-# 🗳️ Anonim Xabar Muallifini Topish (1 soatlik Ovoz Berish)
+# 🗳️ Anonim Xabar Muallifini Topish (/who_send, /who_sent, /ovoz)
 # ------------------------------------------------------------------
 
 async def _schedule_poll_evaluation(bot: Bot, chat_id: int, target_msg_id: int, delay_seconds: int = 3600):
@@ -285,33 +285,45 @@ async def _schedule_poll_evaluation(bot: Bot, chat_id: int, target_msg_id: int, 
 async def poll_guess_callback(callback: CallbackQuery):
     await callback.answer(
         "🗳️ Muallifni taxmin qilish uchun guruhda xabarga reply qilib:\n"
-        "/ovoz <Ism yoki Username>\n"
+        "/who_send <Ism yoki Username>\n"
         "buyrug'ini yuboring!",
         show_alert=True
     )
 
 
-@router.message(Command("ovoz"), F.chat.type.in_({"group", "supergroup"}))
-async def ovoz_handler(message: Message, bot: Bot):
+@router.message(Command("who_send", "who_sent", "ovoz"), F.chat.type.in_({"group", "supergroup"}))
+async def who_send_handler(message: Message, bot: Bot):
     if not message.reply_to_message:
         await message.reply(
             "⚠️ Iltimos, muallifini taxmin qilayotgan anonim xabarga <b>reply</b> qilib:\n"
-            "<code>/ovoz <Ism yoki Username></code> deb yozing!"
+            "<code>/who_send <Ism yoki Username></code> deb yozing!"
         )
         return
 
+    target_msg_id = message.reply_to_message.message_id
+    chat_id = message.chat.id
+    voter_id = message.from_user.id
+
     text_parts = message.text.split(maxsplit=1)
+
+    # Parametrsiz yozilgan bo'lsa -> joriy ovozlar holatini ko'rsatish
     if len(text_parts) < 2:
+        votes_info = await db.get_poll_votes(chat_id, target_msg_id)
+        total = votes_info["total_votes"]
+        results = votes_info["results"]
+        top_guess = results[0]["name"] if results else "hali yo'q"
+
         await message.reply(
-            "⚠️ Taxminingizni yozing!\n"
-            "Misol: <code>/ovoz Ali</code> yoki <code>/ovoz @username</code>"
+            "🗳️ <b>ANONIM XABAR MUALLIFINI TOPISH (/who_send)</b>\n\n"
+            f"📊 Hozircha ovozlar soni: <b>{total} ta</b>\n"
+            f"🏆 Eng ko'p taxmin qilingan nomzod: <b>{top_guess}</b>\n\n"
+            "✍️ Ovoz berish uchun ushbu xabarga reply qilib:\n"
+            "<code>/who_send <Ism yoki Username></code>\n"
+            "deb yozing! <i>(1 soat ichida kamida 4 ovoz to'plansa muallif fosh etiladi).</i>"
         )
         return
 
     guess_name = text_parts[1].strip()
-    target_msg_id = message.reply_to_message.message_id
-    chat_id = message.chat.id
-    voter_id = message.from_user.id
 
     res = await db.record_poll_vote(chat_id, target_msg_id, voter_id, guess_name)
 

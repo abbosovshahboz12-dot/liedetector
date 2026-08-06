@@ -104,8 +104,8 @@ async def help_handler(message: Message):
         "👥 <u>Guruhda:</u>\n"
         "• /url — shu guruh uchun anonim xabar / iqrornoma havolasi\n"
         "• /settings — guruh sozlamalari (detektiv tahlilini yoqish/o'chirish)\n"
-        "• /detektor — reply qilib hazil \"yolg'on tahlili\" olish\n"
-        "• /ovoz — anonim xabarga reply qilib muallifni topish bo'yicha ovoz berish\n\n"
+        "• /detector — reply qilib hazil \"yolg'on tahlili\" olish\n"
+        "• /who_send — anonim xabarga reply qilib muallifni topish bo'yicha ovoz berish\n\n"
         "🌙 <i>Eslatma: Soat 23:00–07:00 oralig'ida kelgan xabarlar tungi tinchlik saqlanishi uchun ertalab soat 08:00 da yuboriladi.</i>"
     )
     await message.answer(text)
